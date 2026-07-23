@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Darshan Kumar — Product Manager</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#16181D;
+    --body:#33373F;
+    --muted:#6E7480;
+    --line:#E4E6EB;
+    --wash:#F5F6F8;
+    --accent:#0F5257;
+    --accent-tint:#DCEDEB;
+    --page-w:210mm;
+  }
+
+  *{box-sizing:border-box;margin:0;padding:0}
+
+  html{background:#EDEEF1;-webkit-font-smoothing:antialiased}
+
+  body{
+    font-family:"Inter",-apple-system,"Segoe UI",Roboto,sans-serif;
+    font-size:10.2px;
+    line-height:1.45;
+    color:var(--body);
+    padding:24px 16px;
+  }
+
+  .page{
+    width:var(--page-w);
+    max-width:100%;
+    margin:0 auto;
+    background:#fff;
+    padding:14mm 14mm 12mm;
+    box-shadow:0 1px 2px rgba(20,22,28,.06),0 12px 40px rgba(20,22,28,.10);
+  }
+
+  /* ---------- header ---------- */
+  .masthead{
+    display:flex;
+    align-items:flex-end;
+    justify-content:space-between;
+    gap:24px;
+    padding-bottom:10px;
+    border-bottom:2px solid var(--ink);
+  }
+  .name{
+    font-family:"Bricolage Grotesque","Inter",sans-serif;
+    font-weight:700;
+    font-size:38px;
+    line-height:.94;
+    letter-spacing:-.028em;
+    color:var(--ink);
+  }
+  .role{
+    margin-top:7px;
+    font-family:"IBM Plex Mono",ui-monospace,monospace;
+    font-size:9.4px;
+    font-weight:500;
+    letter-spacing:.13em;
+    text-transform:uppercase;
+    color:var(--accent);
+  }
+  .role span{color:var(--muted)}
+
+  .contact{
+    font-family:"IBM Plex Mono",ui-monospace,monospace;
+    font-size:9.2px;
+    line-height:1.7;
+    text-align:right;
+    color:var(--body);
+    white-space:nowrap;
+  }
+  .contact a{color:var(--body);text-decoration:none;border-bottom:1px solid var(--line)}
+  .contact a:hover{color:var(--accent);border-color:var(--accent)}
+  .contact .lbl{color:var(--muted)}
+
+  .summary{
+    padding:11px 0 13px;
+    font-size:10.6px;
+    line-height:1.55;
+    color:var(--body);
+    max-width:62ch;
+  }
+
+  /* ---------- grid ---------- */
+  .grid{
+    display:grid;
+    grid-template-columns:1fr 58mm;
+    gap:0 11mm;
+    border-top:1px solid var(--line);
+    padding-top:11px;
+  }
+  .rail{border-left:1px solid var(--line);padding-left:11mm;margin-left:-11mm}
+
+  h2{
+    font-family:"IBM Plex Mono",ui-monospace,monospace;
+    font-size:8.6px;
+    font-weight:600;
+    letter-spacing:.2em;
+    text-transform:uppercase;
+    color:var(--ink);
+    margin-bottom:9px;
+  }
+  .rail h2{margin-top:0}
+  .rail section + section{margin-top:15px}
+
+  /* ---------- experience ---------- */
+  .job{margin-bottom:11px}
+  .job:last-child{margin-bottom:0}
+
+  .job-head{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    gap:10px;
+  }
+  .org{
+    font-family:"Bricolage Grotesque","Inter",sans-serif;
+    font-size:13px;
+    font-weight:600;
+    letter-spacing:-.012em;
+    color:var(--ink);
+  }
+  .when{
+    font-family:"IBM Plex Mono",ui-monospace,monospace;
+    font-size:8.6px;
+    color:var(--muted);
+    white-space:nowrap;
+  }
+  .title{
+    font-size:9.8px;
+    font-weight:500;
+    color:var(--accent);
+    margin-bottom:4px;
+  }
+  .title em{font-style:normal;color:var(--muted);font-weight:400}
+
+  ul{list-style:none}
+  .job li{
+    position:relative;
+    padding-left:11px;
+    margin-bottom:2.5px;
+  }
+  .job li::before{
+    content:"";
+    position:absolute;
+    left:0;top:.52em;
+    width:4px;height:1px;
+    background:var(--muted);
+  }
+
+  /* the signature: outcomes read like a meter */
+  .m{
+    font-family:"IBM Plex Mono",ui-monospace,monospace;
+    font-weight:500;
+    font-size:.94em;
+    color:var(--accent);
+    background:var(--accent-tint);
+    padding:.5px 3px;
+    border-radius:2px;
+    white-space:nowrap;
+  }
+
+  /* ---------- rail blocks ---------- */
+  .edu{margin-bottom:10px}
+  .edu:last-child{margin-bottom:0}
+  .edu-school{font-weight:600;color:var(--ink);font-size:10.4px;line-height:1.3}
+  .edu-deg{color:var(--body)}
+  .edu-yr{
+    font-family:"IBM Plex Mono",ui-monospace,monospace;
+    font-size:8.6px;
+    color:var(--muted);
+  }
+
+  .tags{display:flex;flex-wrap:wrap;gap:4px}
+  .tag{
+    font-family:"IBM Plex Mono",ui-monospace,monospace;
+    font-size:8.8px;
+    padding:2.5px 6px;
+    border:1px solid var(--line);
+    border-radius:2px;
+    color:var(--body);
+    background:var(--wash);
+  }
+
+  .certs li{
+    position:relative;
+    padding-left:11px;
+    margin-bottom:3px;
+    color:var(--body);
+  }
+  .certs li::before{
+    content:"";
+    position:absolute;left:0;top:.5em;
+    width:4px;height:4px;
+    border:1px solid var(--accent);
+    border-radius:50%;
+  }
+
+  /* ---------- responsive ---------- */
+  @media (max-width:760px){
+    body{padding:12px 8px;font-size:11.5px}
+    .page{width:100%;padding:22px 18px}
+    .masthead{flex-direction:column;align-items:flex-start;gap:10px}
+    .name{font-size:31px}
+    .contact{text-align:left;white-space:normal}
+    .grid{grid-template-columns:1fr;gap:16px}
+    .rail{border-left:0;border-top:1px solid var(--line);padding-left:0;margin-left:0;padding-top:14px}
+  }
+
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+  /* ---------- print ---------- */
+  @page{size:A4;margin:11mm}
+  @media print{
+    html,body{background:#fff}
+    body{padding:0;font-size:9.6px}
+    .page{width:auto;box-shadow:none;padding:0}
+    .m{background:transparent;padding:0;color:var(--accent)}
+    .job{break-inside:avoid}
+  }
+</style>
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <div>
+      <h1 class="name">Darshan Kumar</h1>
+      <p class="role">Product Manager <span>·</span> Jio <span>·</span> IIM Bangalore '22 <span>·</span> NITH '16</p>
+    </div>
+    <div class="contact">
+      <div><span class="lbl">e</span> <a href="mailto:darshan.kumar1993@gmail.com">darshan.kumar1993@gmail.com</a></div>
+      <div><span class="lbl">in</span> <a href="https://www.linkedin.com/in/darshankumar12235">linkedin.com/in/darshankumar12235</a></div>
+      <div><span class="lbl">at</span> Greater Bengaluru Area</div>
+    </div>
+  </header>
+
+  <p class="summary">
+    Product Manager with 6+ years across product management, data and business analysis. I build and ship
+    digital products in HR tech, fintech and edtech using design thinking, competitive benchmarking, user and
+    market research, and requirement gathering. I work in Agile with cross-functional teams to define roadmaps
+    and turn business goals into features and user stories.
+  </p>
+
+  <div class="grid">
+
+    <!-- ========== main column ========== -->
+    <div class="main">
+      <h2>Experience</h2>
+
+      <article class="job">
+        <div class="job-head">
+          <span class="org">Jio</span>
+          <span class="when">May 2022 — Present</span>
+        </div>
+        <p class="title">Product Manager</p>
+        <ul>
+          <li>Built and scaled digital products that simplify operations, improve UX and drive measurable impact.</li>
+          <li>Led the Contract Manpower Management System for <b class="m">4.5L+</b> workers, lifting lifecycle efficiency at scale.</li>
+          <li>Launched a Query Management System that cut resolution time by <b class="m">1 day</b>; automated the payroll module, taking processing from <b class="m">2 days</b> to <b class="m">4 hours</b> for <b class="m">60k+</b> workers.</li>
+          <li>Gamified role-based training and ran A/B tests for <b class="m">54%</b> higher participation; integrated GA4 analytics to optimise UI/UX, raising completion rates by <b class="m">35%</b>.</li>
+          <li>Defined requirements and wireframes for Jio Finance App onboarding, enabling <b class="m">10k+</b> daily eKYCs and account openings.</li>
+          <li>Managed the Jio Institute data transformation project, streamlining <b class="m">5k+</b> daily transactions; explored blockchain for issuing <b class="m">500+</b> digital credentials.</li>
+        </ul>
+      </article>
+
+      <article class="job">
+        <div class="job-head">
+          <span class="org">Kalpataru Power Transmission</span>
+          <span class="when">Apr — May 2021</span>
+        </div>
+        <p class="title">Summer Intern <em>· Mumbai</em></p>
+        <ul>
+          <li>Partnered with the CEO's office to strategise M&amp;A initiatives for market expansion in oil &amp; gas.</li>
+          <li>Evaluated <b class="m">3</b> target firms through qualitative analysis and financial modelling to support the decision.</li>
+        </ul>
+      </article>
+
+      <article class="job">
+        <div class="job-head">
+          <span class="org">APL Apollo</span>
+          <span class="when">Jan — Aug 2019</span>
+        </div>
+        <p class="title">Data Analyst <em>· Noida</em></p>
+        <ul>
+          <li>Analysed production delays with the ops team using output and downtime logs, finding bottlenecks that drove <b class="m">10%</b> higher throughput across <b class="m">2</b> manufacturing lines.</li>
+          <li>Built a real-time SKU and regional sales dashboard with sales and business heads, improving replenishment responsiveness by <b class="m">25%</b>.</li>
+        </ul>
+      </article>
+
+      <article class="job">
+        <div class="job-head">
+          <span class="org">Tata Power-DDL</span>
+          <span class="when">Jul 2016 — Nov 2018</span>
+        </div>
+        <p class="title">Business Analyst <em>· North Delhi</em></p>
+        <ul>
+          <li>Integrated smart metering data with billing and CRM, improving accuracy for <b class="m">55k+</b> consumers and cutting errors by <b class="m">35%</b>.</li>
+          <li>Partnered with engineering and ops to enhance the Outage Management System, cutting resolution times by <b class="m">2 hours</b>.</li>
+          <li>Built real-time AT&amp;C loss and theft-detection dashboards, enabling <b class="m">₹3.4 Cr</b> recovery and <b class="m">6%</b> loss reduction in key zones.</li>
+          <li>Overhauled complaint management workflows across CRM and mobile, reducing resolution time by <b class="m">40%</b> and improving CSAT by <b class="m">67%</b>.</li>
+          <li>Enhanced the self-service consumer portal UI/UX, boosting digital adoption by <b class="m">45%</b> and reducing call centre queries by <b class="m">22%</b>.</li>
+        </ul>
+      </article>
+
+      <article class="job">
+        <div class="job-head">
+          <span class="org">Trident Group India</span>
+          <span class="when">May — Jul 2015</span>
+        </div>
+        <p class="title">Summer Intern <em>· Budhni, M.P.</em></p>
+        <ul>
+          <li>Analysed power consumption patterns across yarn machines and manufacturing lines, cutting usage for a saving of <b class="m">₹2L/month</b>.</li>
+        </ul>
+      </article>
+    </div>
+
+    <!-- ========== rail ========== -->
+    <aside class="rail">
+      <section>
+        <h2>Education</h2>
+        <div class="edu">
+          <div class="edu-school">Indian Institute of Management Bangalore</div>
+          <div class="edu-deg">MBA</div>
+          <div class="edu-yr">2020 — 2022</div>
+        </div>
+        <div class="edu">
+          <div class="edu-school">National Institute of Technology Hamirpur</div>
+          <div class="edu-deg">B.Tech, Electrical &amp; Electronics Engineering</div>
+          <div class="edu-yr">2012 — 2016</div>
+        </div>
+        <div class="edu">
+          <div class="edu-school">D.A.V. Centenary Public School, Haridwar</div>
+          <div class="edu-deg">Higher Secondary</div>
+          <div class="edu-yr">2009 — 2011</div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Top Skills</h2>
+        <div class="tags">
+          <span class="tag">Python</span>
+          <span class="tag">Electronics</span>
+          <span class="tag">Microsoft PowerPoint</span>
+        </div>
+      </section>
+
+      <section>
+        <h2>Certifications</h2>
+        <ul class="certs">
+          <li>Introduction to Web APIs</li>
+          <li>Azure: Understanding the Big Picture (2021)</li>
+          <li>Learning Cloud Computing: Core Concepts</li>
+          <li>Learning Cloud Computing: Networking</li>
+          <li>Learning Cloud Computing: Cloud Storage</li>
+        </ul>
+      </section>
+    </aside>
+
+  </div>
+</main>
+</body>
+</html>
