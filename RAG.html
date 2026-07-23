@@ -1,0 +1,1059 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAG Bench — a working pipeline you can take apart</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;900&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#E7EBF1;
+  --panel:#FFFFFF;
+  --ink:#0F1620;
+  --slate:#66768A;
+  --line:#C9D2DE;
+  --corpus:#2A4CD7;   /* stored / indexed things */
+  --query:#C7147A;    /* the query and anything it touches */
+  --dim:#96A3B4;
+  --ok:#0F7A5A;
+  --warn:#9A6A00;
+  --r:3px;
+  --shadow:0 1px 0 rgba(15,22,32,.04), 0 2px 8px rgba(15,22,32,.05);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion: reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation-duration:.001ms !important;transition-duration:.001ms !important}
+}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;
+  font-size:15px;line-height:1.55;
+  background-image:linear-gradient(var(--line) 1px, transparent 1px),linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size:56px 56px;background-position:-1px -1px;
+}
+body::before{
+  content:"";position:fixed;inset:0;pointer-events:none;
+  background:radial-gradient(120% 80% at 50% 0%, rgba(231,235,241,.2) 0%, var(--paper) 70%);
+  z-index:0;
+}
+.wrap{position:relative;z-index:1;max-width:1280px;margin:0 auto;padding:0 20px 96px}
+
+/* ---------- masthead ---------- */
+.masthead{padding:56px 0 28px;border-bottom:2px solid var(--ink)}
+.eyebrow{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--slate)}
+h1{
+  font-family:Archivo,"Arial Black",sans-serif;font-weight:900;
+  font-size:clamp(38px,7.5vw,84px);line-height:.92;letter-spacing:-.035em;
+  margin:10px 0 0;text-transform:uppercase;
+}
+h1 em{font-style:normal;color:var(--query)}
+.lede{max-width:56ch;margin:16px 0 0;color:#2B3644;font-size:17px}
+.lede b{font-weight:600}
+
+/* ---------- shell ---------- */
+.shell{display:grid;grid-template-columns:224px 1fr;gap:36px;align-items:start;padding-top:28px}
+@media(max-width:900px){.shell{grid-template-columns:1fr;gap:0}}
+
+/* ---------- rail ---------- */
+.rail{position:sticky;top:20px}
+.rail h2{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--slate);margin:0 0 10px;font-weight:500}
+.rail ol{list-style:none;margin:0;padding:0;border-left:1px solid var(--line)}
+.rail a{
+  display:block;padding:7px 0 7px 14px;margin-left:-1px;border-left:2px solid transparent;
+  text-decoration:none;color:var(--slate);font-size:13px;line-height:1.3;
+}
+.rail a:hover{color:var(--ink)}
+.rail a.on{border-left-color:var(--query);color:var(--ink);font-weight:600}
+.rail .n{font-family:"IBM Plex Mono",monospace;font-size:10px;color:var(--dim);margin-right:7px}
+.rail .v{display:block;font-family:"IBM Plex Mono",monospace;font-size:10.5px;color:var(--corpus);letter-spacing:.02em}
+.rail a.on .v{color:var(--query)}
+@media(max-width:900px){
+  .rail{position:sticky;top:0;z-index:20;background:var(--paper);padding:10px 0;margin:0 -20px;border-bottom:1px solid var(--line)}
+  .rail h2{display:none}
+  .rail ol{display:flex;gap:6px;overflow-x:auto;border-left:none;padding:0 20px;scrollbar-width:none}
+  .rail ol::-webkit-scrollbar{display:none}
+  .rail li{flex:0 0 auto}
+  .rail a{border:1px solid var(--line);border-radius:100px;padding:5px 12px;white-space:nowrap;background:var(--panel)}
+  .rail a.on{border-color:var(--query);background:var(--query);color:#fff}
+  .rail a.on .v,.rail .v{display:none}
+}
+
+/* ---------- stages ---------- */
+.stage{
+  background:var(--panel);border:1px solid var(--line);border-radius:var(--r);
+  padding:26px 26px 24px;margin-bottom:20px;box-shadow:var(--shadow);scroll-margin-top:24px;
+}
+@media(max-width:900px){.stage{padding:20px 16px;scroll-margin-top:64px}}
+.stage>header{display:flex;gap:14px;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:18px;flex-wrap:wrap}
+.snum{font-family:Archivo,sans-serif;font-weight:900;font-size:28px;letter-spacing:-.04em;color:var(--line);line-height:1}
+.stage h3{font-family:Archivo,sans-serif;font-weight:700;font-size:20px;letter-spacing:-.02em;margin:0;text-transform:uppercase}
+.phase{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.14em;text-transform:uppercase;padding:2px 7px;border-radius:100px;margin-left:auto}
+.phase.index{background:#E7EBFA;color:var(--corpus)}
+.phase.query{background:#FBE6F1;color:var(--query)}
+.note{color:var(--slate);font-size:13.5px;margin:0 0 16px;max-width:72ch}
+.note b{color:var(--ink);font-weight:600}
+
+/* ---------- controls ---------- */
+.ctrls{display:flex;flex-wrap:wrap;gap:18px 26px;align-items:flex-end;padding:14px;background:#F4F6F9;border:1px solid var(--line);border-radius:var(--r);margin-bottom:18px}
+.ctrl{display:flex;flex-direction:column;gap:5px;min-width:0}
+.ctrl>label,.lbl{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--slate)}
+.ctrl output{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--ink);font-weight:600}
+input[type=range]{width:150px;accent-color:var(--query);height:20px}
+select,input[type=text],textarea{
+  font-family:"IBM Plex Sans",sans-serif;font-size:14px;color:var(--ink);
+  background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:7px 9px;
+}
+textarea{width:100%;font-family:"IBM Plex Mono",monospace;font-size:12.5px;line-height:1.6;resize:vertical}
+:focus-visible{outline:2px solid var(--query);outline-offset:2px}
+.seg{display:flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--panel)}
+.seg button{
+  font-family:"IBM Plex Sans",sans-serif;font-size:12.5px;padding:7px 11px;border:0;background:transparent;
+  color:var(--slate);cursor:pointer;border-right:1px solid var(--line);white-space:nowrap
+}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff;font-weight:600}
+.toggle{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13.5px;user-select:none}
+.toggle input{accent-color:var(--query);width:16px;height:16px}
+button.act{
+  font-family:"IBM Plex Sans",sans-serif;font-size:13px;font-weight:600;cursor:pointer;
+  background:var(--ink);color:#fff;border:0;border-radius:var(--r);padding:9px 14px;
+}
+button.act.ghost{background:transparent;color:var(--slate);border:1px solid var(--line)}
+button.act:hover{opacity:.88}
+
+/* ---------- data bits ---------- */
+.mono{font-family:"IBM Plex Mono",monospace}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-family:"IBM Plex Mono",monospace;font-size:11px;padding:3px 8px;border:1px solid var(--line);border-radius:100px;color:var(--slate);background:var(--panel)}
+.chip b{color:var(--ink);font-weight:600}
+.chip.hot{border-color:var(--query);color:var(--query)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:760px){.grid2{grid-template-columns:1fr}}
+
+.chunklist{display:flex;flex-direction:column;gap:8px;max-height:380px;overflow:auto;padding-right:4px}
+.ck{border:1px solid var(--line);border-left:3px solid var(--corpus);border-radius:var(--r);padding:9px 11px;background:var(--panel)}
+.ck.hit{border-left-color:var(--query);background:#FEF7FB}
+.ck.gold{box-shadow:inset 0 0 0 1px var(--ok)}
+.ck-head{display:flex;gap:8px;align-items:center;font-family:"IBM Plex Mono",monospace;font-size:10.5px;color:var(--slate);margin-bottom:5px;flex-wrap:wrap}
+.ck-id{color:var(--corpus);font-weight:600}
+.ck.hit .ck-id{color:var(--query)}
+.ck-body{font-size:13px;line-height:1.5}
+.ck-body .ov{background:#FFF0C2;border-radius:2px}
+.ck-body .qt{color:var(--query);font-weight:600}
+.mini{margin-left:auto;display:flex;gap:8px;align-items:center}
+
+.bar{height:5px;background:var(--line);border-radius:100px;overflow:hidden;min-width:70px;flex:1}
+.bar i{display:block;height:100%;background:var(--query);border-radius:100px}
+.bar.b2 i{background:var(--corpus)}
+
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--slate);text-align:left;font-weight:500;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:7px 8px;border-bottom:1px solid #EDF1F6;vertical-align:middle}
+td.num{font-family:"IBM Plex Mono",monospace;font-size:12px;text-align:right}
+tr.in td{background:#FEF7FB}
+tr.cut td{color:var(--dim)}
+.delta{font-family:"IBM Plex Mono",monospace;font-size:11px}
+.up{color:var(--ok)}.down{color:#B3261E}.flat{color:var(--dim)}
+
+pre.out{
+  font-family:"IBM Plex Mono",monospace;font-size:12px;line-height:1.65;background:#0F1620;color:#D7DEE8;
+  padding:16px;border-radius:var(--r);overflow:auto;max-height:400px;margin:0;white-space:pre-wrap;word-break:break-word;
+}
+pre.out .sys{color:#8FB8FF}
+pre.out .ctx{color:#F5B3D8}
+pre.out .usr{color:#9BE6C4}
+pre.out .cmt{color:#5B6C82}
+
+.vecline{display:flex;gap:1px;align-items:flex-end;height:44px;padding:4px 0}
+.vecline span{flex:1;min-width:1px;background:var(--corpus);opacity:.85;border-radius:1px}
+.vecline.q span{background:var(--query)}
+
+.svgwrap{border:1px solid var(--line);border-radius:var(--r);background:#FBFCFD;position:relative}
+svg.plot{display:block;width:100%;height:auto}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-family:"IBM Plex Mono",monospace;font-size:10.5px;color:var(--slate);padding:8px 12px;border-top:1px solid var(--line)}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+
+.callout{border-left:3px solid var(--warn);background:#FFFBF0;padding:11px 13px;font-size:13px;color:#4A3B18;border-radius:0 var(--r) var(--r) 0;margin-top:14px}
+.callout b{font-weight:600}
+.callout.good{border-left-color:var(--ok);background:#F0FAF6;color:#123F32}
+.callout.bad{border-left-color:#B3261E;background:#FEF3F2;color:#5A1A16}
+
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.metric{border:1px solid var(--line);border-radius:var(--r);padding:11px 13px;background:var(--panel)}
+.metric .k{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--slate)}
+.metric .v{font-family:Archivo,sans-serif;font-weight:900;font-size:27px;letter-spacing:-.03em;line-height:1.15}
+.metric .s{font-size:11.5px;color:var(--slate)}
+
+.flash{animation:fl .6s ease-out}
+@keyframes fl{0%{background:#FBE6F1}100%{background:transparent}}
+.foot{margin-top:40px;padding-top:20px;border-top:2px solid var(--ink);font-size:13px;color:var(--slate);max-width:78ch}
+.foot b{color:var(--ink)}
+hr.rule{border:0;border-top:1px solid var(--line);margin:20px 0}
+h4.sub{font-family:"IBM Plex Mono",monospace;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--slate);margin:0 0 9px;font-weight:500}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="masthead">
+  <div class="eyebrow">Retrieval-Augmented Generation / interactive bench</div>
+  <h1>Take the<br>pipeline <em>apart</em></h1>
+  <p class="lede">Nine stages, every knob live. Change the chunk size and watch the vectors move, the ranking reshuffle, the prompt swell, and the answer break. <b>Nothing here is faked at the retrieval layer</b> — the chunking, embedding, BM25, fusion and reranking all run in this page.</p>
+</header>
+
+<div class="shell">
+
+  <nav class="rail" aria-label="Pipeline stages">
+    <h2>Pipeline</h2>
+    <ol id="rail"></ol>
+  </nav>
+
+  <main class="stages">
+
+    <!-- 1 CORPUS -->
+    <section class="stage" id="s1">
+      <header><span class="snum">01</span><h3>Corpus</h3><span class="phase index">Indexing · offline</span></header>
+      <p class="note">The knowledge base. This one is a support wiki for a fictional espresso machine, chosen because it mixes <b>prose you can paraphrase</b> with <b>exact strings you can't</b> — error codes, part numbers. That mix is what makes stages 06 and 07 matter.</p>
+      <div class="ctrls">
+        <div class="ctrl"><label for="docsel">Edit document</label>
+          <select id="docsel"></select></div>
+        <button class="act ghost" id="resetdocs">Restore original text</button>
+        <div class="ctrl" style="margin-left:auto"><span class="lbl">Corpus</span><output id="corpusStat"></output></div>
+      </div>
+      <textarea id="doctext" rows="9" spellcheck="false"></textarea>
+    </section>
+
+    <!-- 2 CHUNKING -->
+    <section class="stage" id="s2">
+      <header><span class="snum">02</span><h3>Chunking</h3><span class="phase index">Indexing · offline</span></header>
+      <p class="note">The single biggest lever on retrieval quality, and the one most people set once and forget. Chunks too small and a fact gets severed from its subject; too large and the embedding blurs into an average of five topics. <b>Overlap is insurance</b> against splitting a sentence that answers the question — highlighted in yellow below.</p>
+      <div class="ctrls">
+        <div class="ctrl"><span class="lbl">Strategy</span>
+          <div class="seg" id="strat" role="group">
+            <button data-v="fixed" aria-pressed="true">Fixed window</button>
+            <button data-v="sentence" aria-pressed="false">Sentence-aware</button>
+            <button data-v="paragraph" aria-pressed="false">Structural</button>
+          </div></div>
+        <div class="ctrl"><label for="csize">Target size <output id="csizeV"></output></label>
+          <input type="range" id="csize" min="15" max="140" step="5" value="45"></div>
+        <div class="ctrl"><label for="covl">Overlap <output id="covlV"></output></label>
+          <input type="range" id="covl" min="0" max="40" step="2" value="10"></div>
+      </div>
+      <div class="chips" style="margin-bottom:12px" id="chunkStats"></div>
+      <div class="chunklist" id="chunkList"></div>
+      <div class="callout" id="chunkWarn" hidden></div>
+    </section>
+
+    <!-- 3 EMBEDDING -->
+    <section class="stage" id="s3">
+      <header><span class="snum">03</span><h3>Embedding</h3><span class="phase index">Indexing · offline</span></header>
+      <p class="note">Every chunk becomes one fixed-length vector. This bench uses a <b>64-dimension signed hashed bag-of-words with IDF weighting</b> — a real embedding function, just a lexical one. A neural model (OpenAI, Cohere, BGE, a local sentence-transformer) does the same job but places synonyms near each other, which this one cannot. Stage 06 lets you feel exactly where that gap opens up.</p>
+      <div class="ctrls">
+        <div class="ctrl"><label for="dim">Dimensions <output id="dimV"></output></label>
+          <input type="range" id="dim" min="8" max="128" step="8" value="64"></div>
+        <div class="ctrl"><label class="toggle"><input type="checkbox" id="useidf" checked> Weight rare terms (IDF)</label>
+          <span class="lbl">frozen at index time</span></div>
+        <div class="ctrl"><label for="inspect">Inspect chunk</label><select id="inspect"></select></div>
+      </div>
+      <div class="grid2">
+        <div>
+          <h4 class="sub">Vector — <span id="inspectId" class="mono"></span></h4>
+          <div class="vecline" id="vecView"></div>
+          <div class="mono" style="font-size:11px;color:var(--slate)" id="vecNums"></div>
+        </div>
+        <div>
+          <h4 class="sub">Nearest neighbours in the index</h4>
+          <table><thead><tr><th>Chunk</th><th style="text-align:right">cos</th><th>Preview</th></tr></thead><tbody id="nnBody"></tbody></table>
+        </div>
+      </div>
+      <div class="callout">Change the embedding model and you must re-index the whole corpus. Drag <b>Dimensions</b> and watch every vector regenerate, and the neighbour list reshuffle — at 8 dimensions unrelated words collide into the same bucket and the index invents similarity that isn't there. In production, re-indexing is a batch job over millions of chunks, which is why the model choice is the hardest decision to reverse.</div>
+    </section>
+
+    <!-- 4 VECTOR STORE -->
+    <section class="stage" id="s4">
+      <header><span class="snum">04</span><h3>Vector store</h3><span class="phase index">Indexing · offline</span></header>
+      <p class="note">The store holds the vector <b>and the chunk text and its metadata</b> — embeddings aren't reversible, so the original text must ride along or you'd have nothing to hand the model later. Metadata filtering runs <b>before</b> the similarity search, which is how permissions and date ranges stay cheap.</p>
+      <div class="ctrls">
+        <div class="ctrl"><span class="lbl">Similarity metric</span>
+          <div class="seg" id="metric" role="group">
+            <button data-v="cosine" aria-pressed="true">Cosine</button>
+            <button data-v="dot" aria-pressed="false">Dot product</button>
+            <button data-v="euclid" aria-pressed="false">Euclidean</button>
+          </div></div>
+        <div class="ctrl"><label for="filter">Metadata filter · source</label>
+          <select id="filter"></select></div>
+        <div class="ctrl"><span class="lbl">Searchable after filter</span><output id="filterStat"></output></div>
+      </div>
+      <div class="svgwrap">
+        <svg class="plot" id="plot" viewBox="0 0 720 380" role="img" aria-label="Two-dimensional projection of the vector space"></svg>
+        <div class="legend">
+          <span><i style="background:var(--corpus)"></i>indexed chunk</span>
+          <span><i style="background:var(--query)"></i>query</span>
+          <span><i style="background:#FBE6F1;box-shadow:0 0 0 1px var(--query)"></i>retrieved</span>
+          <span><i style="background:var(--dim)"></i>filtered out</span>
+          <span style="margin-left:auto">2-D PCA projection of <span id="plotDim" class="mono"></span> real dimensions — distances here are approximate</span>
+        </div>
+      </div>
+      <div class="callout" id="metricNote"></div>
+    </section>
+
+    <!-- 5 QUERY -->
+    <section class="stage" id="s5">
+      <header><span class="snum">05</span><h3>Query</h3><span class="phase query">Retrieval · per request</span></header>
+      <p class="note">The question goes through the <b>same embedding function</b> the corpus went through. A different model means a different vector space and meaningless distances. Optional rewriting happens first — real systems use an LLM to resolve pronouns from chat history and expand abbreviations.</p>
+      <div class="ctrls" style="align-items:flex-start">
+        <div class="ctrl" style="flex:1;min-width:260px"><label for="q">Question</label>
+          <input type="text" id="q" value="why is my machine leaking water" style="width:100%"></div>
+        <div class="ctrl"><span class="lbl">Try one</span>
+          <div class="seg" id="presets" role="group">
+            <button data-q="why is my machine leaking water">Paraphrase</button>
+            <button data-q="E-412">Exact code</button>
+            <button data-q="how long is the guarantee">Synonym trap</button>
+            <button data-q="what is the airspeed of a swallow">No answer</button>
+          </div></div>
+      </div>
+      <div class="ctrls">
+        <label class="toggle"><input type="checkbox" id="expand"> Expand query with related terms</label>
+        <div class="chips" id="qterms" style="margin-left:auto"></div>
+      </div>
+      <h4 class="sub">Query vector</h4>
+      <div class="vecline q" id="qvecView"></div>
+    </section>
+
+    <!-- 6 RETRIEVAL -->
+    <section class="stage" id="s6">
+      <header><span class="snum">06</span><h3>Retrieval</h3><span class="phase query">Retrieval · per request</span></header>
+      <p class="note">Score every surviving chunk against the query and keep the best. <b>Dense</b> search compares vectors and generalises across wording. <b>Sparse</b> (BM25) counts terms and nails exact strings dense search fluffs. Hybrid fuses both. Try the <b>Exact code</b> preset with hybrid off, then on.</p>
+      <div class="ctrls">
+        <div class="ctrl"><span class="lbl">Search</span>
+          <div class="seg" id="mode" role="group">
+            <button data-v="dense" aria-pressed="true">Dense only</button>
+            <button data-v="sparse" aria-pressed="false">BM25 only</button>
+            <button data-v="hybrid" aria-pressed="false">Hybrid</button>
+          </div></div>
+        <div class="ctrl" id="alphaWrap"><label for="alpha">Dense weight <output id="alphaV"></output></label>
+          <input type="range" id="alpha" min="0" max="1" step="0.05" value="0.5"></div>
+        <div class="ctrl"><label for="topk">Return top-k <output id="topkV"></output></label>
+          <input type="range" id="topk" min="1" max="10" step="1" value="4"></div>
+        <div class="ctrl"><label for="thresh">Min score <output id="threshV"></output></label>
+          <input type="range" id="thresh" min="0" max="0.6" step="0.02" value="0"></div>
+      </div>
+      <table>
+        <thead><tr><th style="width:30px">#</th><th>Chunk</th><th style="text-align:right">dense</th><th style="text-align:right">bm25</th><th style="text-align:right">score</th><th>Preview</th></tr></thead>
+        <tbody id="rankBody"></tbody>
+      </table>
+      <div class="callout" id="retrNote"></div>
+    </section>
+
+    <!-- 7 RERANK -->
+    <section class="stage" id="s7">
+      <header><span class="snum">07</span><h3>Reranking</h3><span class="phase query">Retrieval · per request</span></header>
+      <p class="note">Bi-encoders compare two vectors made in isolation, so they miss whether a chunk actually <i>answers</i> the question. A cross-encoder reads query and chunk together and scores the pair. It's far too slow to run over the whole index — so you <b>retrieve wide, rerank narrow</b>. This bench stands in for one with term coverage plus proximity.</p>
+      <div class="ctrls">
+        <label class="toggle"><input type="checkbox" id="rerank"> Rerank candidates</label>
+        <div class="ctrl"><label for="cand">Candidates to rerank <output id="candV"></output></label>
+          <input type="range" id="cand" min="2" max="24" step="1" value="12"></div>
+        <div class="ctrl"><span class="lbl">Cost model</span><output id="costV"></output></div>
+      </div>
+      <table>
+        <thead><tr><th style="width:30px">#</th><th>Chunk</th><th style="text-align:right">retriever</th><th style="text-align:right">cross-enc</th><th style="width:64px">move</th><th>Preview</th></tr></thead>
+        <tbody id="rrBody"></tbody>
+      </table>
+      <div class="callout" id="rrNote"></div>
+    </section>
+
+    <!-- 8 PROMPT -->
+    <section class="stage" id="s8">
+      <header><span class="snum">08</span><h3>Prompt assembly</h3><span class="phase query">Generation · per request</span></header>
+      <p class="note">"Query plus chunks into an LLM" is where most of the remaining quality lives. Whether the model is <b>told to stay inside the context</b>, whether it's <b>allowed to say it doesn't know</b>, and whether chunks carry <b>IDs it can cite</b> decide whether a retrieval miss becomes a visible gap or a confident fabrication.</p>
+      <div class="ctrls">
+        <label class="toggle"><input type="checkbox" id="pGround" checked> Ground to context</label>
+        <label class="toggle"><input type="checkbox" id="pRefuse" checked> Permit "I don't know"</label>
+        <label class="toggle"><input type="checkbox" id="pCite" checked> Require citations</label>
+        <div class="ctrl"><label for="budget">Context budget <output id="budgetV"></output></label>
+          <input type="range" id="budget" min="100" max="1600" step="50" value="600"></div>
+        <div class="ctrl" style="margin-left:auto"><span class="lbl">Prompt size</span><output id="tokStat"></output></div>
+      </div>
+      <pre class="out" id="prompt"></pre>
+      <div class="callout" id="budgetNote" hidden></div>
+    </section>
+
+    <!-- 9 GENERATION + EVAL -->
+    <section class="stage" id="s9">
+      <header><span class="snum">09</span><h3>Generation &amp; evaluation</h3><span class="phase query">Generation · per request</span></header>
+      <p class="note">The answer below is <b>extractive</b> — the one simulated part of this bench, since no model runs in a static page. It obeys your stage-08 switches, so a grounded run refuses when retrieval failed and an ungrounded one guesses. Underneath: mark chunks as relevant in stage 02 (click the ⬦) and the retrieval metrics go live.</p>
+      <h4 class="sub">Model output</h4>
+      <pre class="out" id="answer"></pre>
+      <div class="callout" id="ansNote"></div>
+      <hr class="rule">
+      <h4 class="sub">Retrieval metrics · against <span id="goldN" class="mono">0</span> chunks you marked relevant</h4>
+      <div class="metrics" id="metrics"></div>
+      <div style="margin-top:14px">
+        <h4 class="sub">Same query, three configurations</h4>
+        <table><thead><tr><th>Configuration</th><th style="text-align:right">recall@k</th><th style="text-align:right">precision@k</th><th style="text-align:right">MRR</th></tr></thead><tbody id="cmpBody"></tbody></table>
+      </div>
+      <div class="callout" id="evalNote"></div>
+    </section>
+
+  </main>
+</div>
+
+<footer class="foot">
+  <p><b>What's real here:</b> chunking, the hashed IDF embedding, cosine / dot / Euclidean scoring, BM25, reciprocal-rank fusion, PCA projection, and every metric are computed in this page from your corpus. <b>What's simulated:</b> the embedding is lexical rather than neural, the cross-encoder is a heuristic, and the answer is extracted rather than generated.</p>
+  <p><b>Two things this bench can't show you:</b> approximate nearest-neighbour indexes (HNSW, IVF), because 30 chunks don't need one — real stores trade recall for speed and that dial doesn't exist below a few hundred thousand vectors. And latency, which is what actually decides whether you can afford to rerank.</p>
+</footer>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ============ SEEDED RANDOM + HASH ============ */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function hash32(str,seed){let h=2166136261^(seed||0);for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+
+/* ============ TEXT ============ */
+const STOP=new Set("a an and are as at be but by for from has have how i if in is it its of on or that the this to was what when where which who why with your you my me do does can not no".split(" "));
+function words(t){return t.toLowerCase().match(/[a-z0-9][a-z0-9\-\.]*/g)||[];}
+function stem(w){
+  if(/^[a-z]?-?\d/.test(w))return w;
+  if(w.length>4&&w.endsWith("ies"))return w.slice(0,-3)+"y";
+  if(w.length>4&&w.endsWith("ing"))return w.slice(0,-3);
+  if(w.length>4&&w.endsWith("ed"))return w.slice(0,-2);
+  if(w.length>3&&w.endsWith("es"))return w.slice(0,-2);
+  if(w.length>3&&w.endsWith("s")&&!w.endsWith("ss"))return w.slice(0,-1);
+  return w;
+}
+function terms(t){return words(t).filter(w=>!STOP.has(w)&&w.length>1).map(stem);}
+const EXPAND={guarantee:["warranty","cover"],warranty:["guarantee","cover"],leak:["drip","water","seal"],
+  drip:["leak"],clean:["descal","maintain"],broken:["fault","error","fail"],fix:["repair","troubleshoot"],
+  cost:["price","fee","charg"],hot:["temperatur","heat"],noisy:["nois","loud","grind"]};
+
+/* ============ CORPUS ============ */
+const ORIGINAL=[
+{id:"D1",title:"Error codes",src:"errors.md",text:
+`The Aurora M2 reports faults on the front display as a letter-number code. Clearing a code requires powering the unit down for thirty seconds before restarting.
+
+E-207 indicates a pressure fault. The pump cannot reach nine bars, usually because the water tank is seated incorrectly or the filter basket is packed too tightly. Reseat the tank, loosen the tamp, and run a blank shot.
+
+E-412 indicates a thermal cutout. The boiler exceeded 148 degrees Celsius and shut itself off to protect the group head seals. This is almost always a failed thermistor, part number TH-9004, and the unit must be serviced. Do not attempt to reset E-412 repeatedly, as each cycle stresses the boiler.
+
+E-118 indicates the drip tray is full or missing. Empty it and slide it back until it clicks.`},
+
+{id:"D2",title:"Water and leaks",src:"leaks.md",text:
+`Water escaping from the base of the machine is the most common complaint we receive, and in four cases out of five it is not a fault at all. The drip tray holds only 300 millilitres and overflows quietly onto the counter when the machine is used several times in a morning.
+
+If water appears at the front while brewing, inspect the group head gasket. Rubber hardens with heat and stops sealing after roughly eighteen months of daily use. A hardened gasket lets pressurised water bypass the portafilter and run down the front panel. Replacement gaskets are part number GS-2210 and can be fitted at home with a flat screwdriver.
+
+Water pooling at the rear points to the tank valve rather than the gasket. Remove the tank, check the rubber O-ring on the outlet spike, and confirm the tank clicks fully home when refitted.`},
+
+{id:"D3",title:"Warranty",src:"warranty.md",text:
+`Every Aurora M2 is covered for twenty-four months from the date of purchase against defects in materials and workmanship. Proof of purchase is required. The cover is transferable if the machine is sold privately.
+
+The cover excludes damage caused by limescale where the owner cannot show a descaling record, cosmetic marks, and any unit opened by a third-party repairer. Consumable parts wear out in normal use and sit outside the cover: gaskets, filter baskets, and the water filter cartridge.
+
+Claims are made through the retailer. Approved repairs are carried out within ten working days and the guarantee period is extended by the number of days the machine was held.`},
+
+{id:"D4",title:"Maintenance",src:"maintenance.md",text:
+`Descale the Aurora M2 every three months in soft water areas and every six weeks in hard water areas. Limescale is the single largest cause of pressure faults and of premature thermistor failure.
+
+Run a descaling solution through the machine with no coffee in the basket, then flush twice with fresh water. Never use vinegar, which attacks the aluminium boiler lining and voids the cover.
+
+Backflush the group head weekly with the blind basket supplied. Wipe the steam wand immediately after every use, because milk protein bakes onto the metal within minutes and then needs soaking to remove.
+
+Replace the water filter cartridge every two months regardless of use. An exhausted cartridge does not fail loudly, it simply stops working, and scale begins to build where you cannot see it.`}
+];
+let docs=ORIGINAL.map(d=>({...d}));
+
+/* ============ STATE ============ */
+const S={strategy:"fixed",csize:45,covl:10,dim:64,useidf:true,metric:"cosine",filter:"all",
+  q:"why is my machine leaking water",expand:false,mode:"dense",alpha:.5,topk:4,thresh:0,
+  rerank:false,cand:12,budget:600,pGround:true,pRefuse:true,pCite:true,
+  inspect:0,gold:new Set()};
+
+/* ============ CHUNKING ============ */
+function chunkDoc(d){
+  const out=[];
+  if(S.strategy==="paragraph"){
+    d.text.split(/\n\s*\n/).forEach(p=>{
+      p=p.trim(); if(!p)return;
+      const w=p.split(/\s+/);
+      if(w.length<=S.csize*1.8){out.push(p);}
+      else{for(let i=0;i<w.length;i+=S.csize){out.push(w.slice(i,i+S.csize).join(" "));}}
+    });
+  }else if(S.strategy==="sentence"){
+    const sents=d.text.replace(/\n+/g," ").match(/[^.!?]+[.!?]+/g)||[d.text];
+    let buf=[],n=0;
+    sents.forEach(s=>{
+      const w=s.trim().split(/\s+/);
+      if(n+w.length>S.csize&&buf.length){out.push(buf.join(" "));
+        const keep=Math.min(buf.length,Math.max(0,Math.round(S.covl/8)));
+        buf=keep?buf.slice(-keep):[];n=buf.join(" ").split(/\s+/).filter(Boolean).length;}
+      buf.push(s.trim());n+=w.length;
+    });
+    if(buf.length)out.push(buf.join(" "));
+  }else{
+    const w=d.text.replace(/\n+/g," ").split(/\s+/).filter(Boolean);
+    const step=Math.max(5,S.csize-S.covl);
+    for(let i=0;i<w.length;i+=step){
+      out.push(w.slice(i,i+S.csize).join(" "));
+      if(i+S.csize>=w.length)break;
+    }
+  }
+  return out.filter(t=>t.trim().length>0);
+}
+function buildChunks(){
+  const cs=[];let n=0;
+  docs.forEach(d=>{
+    const parts=chunkDoc(d);
+    parts.forEach((t,i)=>{
+      cs.push({id:"c"+(++n),docId:d.id,src:d.src,title:d.title,idx:i,text:t,
+        nwords:t.split(/\s+/).filter(Boolean).length,terms:terms(t),prevTail:null});
+    });
+  });
+  // mark overlapping head text (fixed strategy only)
+  for(let i=1;i<cs.length;i++){
+    if(cs[i].docId!==cs[i-1].docId)continue;
+    const a=cs[i-1].text.split(/\s+/),b=cs[i].text.split(/\s+/);
+    let k=0;const max=Math.min(a.length,b.length);
+    while(k<max&&a[a.length-max+k]!==b[k])k++;
+    let ov=0;
+    for(let L=Math.min(a.length,b.length);L>0;L--){
+      if(a.slice(-L).join(" ")===b.slice(0,L).join(" ")){ov=L;break;}
+    }
+    cs[i].ovWords=ov;
+  }
+  return cs;
+}
+
+/* ============ EMBEDDING ============ */
+let IDF=new Map(), AVGLEN=1, DF=new Map();
+function buildIdf(chunks){
+  DF=new Map();
+  chunks.forEach(c=>{new Set(c.terms).forEach(t=>DF.set(t,(DF.get(t)||0)+1));});
+  IDF=new Map();
+  const N=chunks.length||1;
+  DF.forEach((df,t)=>IDF.set(t,Math.log(1+(N-df+.5)/(df+.5))));
+  AVGLEN=chunks.reduce((s,c)=>s+c.terms.length,0)/N||1;
+}
+function embed(tks){
+  const d=S.dim,v=new Float64Array(d),tf=new Map();
+  tks.forEach(t=>tf.set(t,(tf.get(t)||0)+1));
+  tf.forEach((f,t)=>{
+    const w=(1+Math.log(f))*(S.useidf?(IDF.get(t)||Math.log(1+docs.length*2)):1);
+    const h=hash32(t,7)%d, sgn=(hash32(t,13)&1)?1:-1;
+    v[h]+=sgn*w;
+    const h2=hash32(t,29)%d, s2=(hash32(t,31)&1)?1:-1;
+    v[h2]+=s2*w*.5;
+  });
+  let n=0;for(let i=0;i<d;i++)n+=v[i]*v[i];
+  n=Math.sqrt(n)||1;
+  for(let i=0;i<d;i++)v[i]/=n;
+  return v;
+}
+function dot(a,b){let s=0;for(let i=0;i<a.length;i++)s+=a[i]*b[i];return s;}
+function sim(a,b){
+  if(S.metric==="euclid"){let s=0;for(let i=0;i<a.length;i++){const d=a[i]-b[i];s+=d*d;}return 1-Math.sqrt(s)/2;}
+  return dot(a,b); // vectors are L2-normalised, so cosine === dot
+}
+
+/* ============ BM25 ============ */
+function bm25(qTerms,c){
+  const k1=1.5,b=.75;let s=0;
+  const tf=new Map();c.terms.forEach(t=>tf.set(t,(tf.get(t)||0)+1));
+  new Set(qTerms).forEach(t=>{
+    const f=tf.get(t)||0;if(!f)return;
+    const idf=IDF.get(t)||0;
+    s+=idf*(f*(k1+1))/(f+k1*(1-b+b*c.terms.length/AVGLEN));
+  });
+  return s;
+}
+
+/* ============ CROSS-ENCODER STAND-IN ============ */
+function crossScore(qTerms,c){
+  const uniq=[...new Set(qTerms)];
+  if(!uniq.length)return 0;
+  const pos=new Map();
+  c.terms.forEach((t,i)=>{if(!pos.has(t))pos.set(t,[]);pos.get(t).push(i);});
+  const found=uniq.filter(t=>pos.has(t));
+  const coverage=found.length/uniq.length;
+  let prox=0;
+  if(found.length>1){
+    const firsts=found.map(t=>pos.get(t)[0]);
+    const span=Math.max(...firsts)-Math.min(...firsts)+1;
+    prox=Math.min(1,found.length/span);
+  }else if(found.length===1){prox=.4;}
+  const rare=found.reduce((s,t)=>s+(IDF.get(t)||0),0)/(uniq.reduce((s,t)=>s+(IDF.get(t)||1),0)||1);
+  return .5*coverage+.25*prox+.25*rare;
+}
+
+/* ============ PCA ============ */
+function pca2(vecs){
+  const n=vecs.length,d=S.dim;
+  if(n<2)return null;
+  const mean=new Float64Array(d);
+  vecs.forEach(v=>{for(let i=0;i<d;i++)mean[i]+=v[i]/n;});
+  const X=vecs.map(v=>{const r=new Float64Array(d);for(let i=0;i<d;i++)r[i]=v[i]-mean[i];return r;});
+  function cov(w){
+    const t=new Float64Array(n);
+    for(let i=0;i<n;i++){let s=0;const r=X[i];for(let j=0;j<d;j++)s+=r[j]*w[j];t[i]=s;}
+    const o=new Float64Array(d);
+    for(let i=0;i<n;i++){const r=X[i],ti=t[i];for(let j=0;j<d;j++)o[j]+=r[j]*ti;}
+    for(let j=0;j<d;j++)o[j]/=n;
+    return o;
+  }
+  function power(ex){
+    const rnd=mulberry32(9001);
+    let w=new Float64Array(d);for(let i=0;i<d;i++)w[i]=rnd()-.5;
+    let nm=Math.sqrt(dot(w,w))||1;for(let i=0;i<d;i++)w[i]/=nm;
+    for(let it=0;it<50;it++){
+      let nw=cov(w);
+      if(ex){const p=dot(nw,ex);for(let j=0;j<d;j++)nw[j]-=p*ex[j];}
+      nm=Math.sqrt(dot(nw,nw));
+      if(nm<1e-12)return w;
+      for(let j=0;j<d;j++)nw[j]/=nm;
+      w=nw;
+    }
+    return w;
+  }
+  const p1=power(null),p2=power(p1);
+  return {mean,p1,p2};
+}
+
+/* ============ PIPELINE ============ */
+let CH=[],QV=null,QT=[],RANK=[],FINAL=[],CAND=[];
+function run(){
+  CH=buildChunks();
+  buildIdf(CH);
+  CH.forEach(c=>c.vec=embed(c.terms));
+  if(S.inspect>=CH.length)S.inspect=0;
+
+  QT=terms(S.q);
+  if(S.expand){
+    const add=[];QT.forEach(t=>{const e=EXPAND[t];if(e)add.push(...e.map(stem));});
+    QT=[...QT,...add];
+  }
+  QV=embed(QT);
+
+  const pool=CH.filter(c=>S.filter==="all"||c.docId===S.filter);
+  const dense=new Map(),sparse=new Map();
+  pool.forEach(c=>{dense.set(c.id,sim(QV,c.vec));sparse.set(c.id,bm25(QT,c));});
+  const maxS=Math.max(1e-9,...pool.map(c=>sparse.get(c.id)));
+
+  const byDense=[...pool].sort((a,b)=>dense.get(b.id)-dense.get(a.id));
+  const bySparse=[...pool].sort((a,b)=>sparse.get(b.id)-sparse.get(a.id));
+  const rrDense=new Map(byDense.map((c,i)=>[c.id,i+1]));
+  const rrSparse=new Map(bySparse.map((c,i)=>[c.id,i+1]));
+
+  RANK=pool.map(c=>{
+    const dv=dense.get(c.id),sv=sparse.get(c.id),sn=sv/maxS;
+    let score;
+    if(S.mode==="dense")score=dv;
+    else if(S.mode==="sparse")score=sn;
+    else score=S.alpha*(1/(60+rrDense.get(c.id)))*60 + (1-S.alpha)*(1/(60+rrSparse.get(c.id)))*60;
+    return {c,dense:dv,sparse:sv,sparseN:sn,score};
+  }).sort((a,b)=>b.score-a.score);
+
+  CAND=RANK.slice(0,Math.max(S.topk,S.cand));
+  if(S.rerank){
+    CAND=CAND.map(r=>({...r,cross:crossScore(QT,r.c),fromRank:RANK.indexOf(r)+1}))
+             .sort((a,b)=>b.cross-a.cross);
+    FINAL=CAND.slice(0,S.topk);
+  }else{
+    CAND=CAND.map((r,i)=>({...r,cross:null,fromRank:i+1}));
+    FINAL=RANK.slice(0,S.topk);
+  }
+  if(S.thresh>0){
+    const key=S.rerank?"cross":"score";
+    const norm=S.mode==="hybrid"&&!S.rerank?1:1;
+    FINAL=FINAL.filter(r=>(r[key]||0)/norm>=S.thresh);
+  }
+  render();
+}
+
+/* ============ RENDERING ============ */
+const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/[&<>]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[m]));
+const pv=(t,n)=>esc(t.slice(0,n||58).trim())+(t.length>(n||58)?"…":"");
+function hl(text){
+  const set=new Set(QT);
+  return esc(text).split(/(\s+)/).map(w=>{
+    const bare=stem(w.toLowerCase().replace(/[^a-z0-9\-\.]/g,""));
+    return set.has(bare)?'<span class="qt">'+w+"</span>":w;
+  }).join("");
+}
+
+function render(){
+  /* 01 */
+  const totW=docs.reduce((s,d)=>s+d.text.split(/\s+/).length,0);
+  $("corpusStat").textContent=docs.length+" docs · "+totW+" words · ~"+Math.round(totW*1.32)+" tokens";
+
+  /* 02 */
+  $("csizeV").textContent=S.csize+" words";
+  $("covlV").textContent=S.covl+" words";
+  const sizes=CH.map(c=>c.nwords);
+  const avg=Math.round(sizes.reduce((a,b)=>a+b,0)/(sizes.length||1));
+  $("chunkStats").innerHTML=[
+    ["chunks","<b>"+CH.length+"</b>"],["avg size","<b>"+avg+"</b> words"],
+    ["min / max","<b>"+Math.min(...sizes)+" / "+Math.max(...sizes)+"</b>"],
+    ["marked relevant","<b>"+S.gold.size+"</b>"]
+  ].map(([k,v])=>'<span class="chip">'+k+" "+v+"</span>").join("");
+
+  $("chunkList").innerHTML=CH.map((c,i)=>{
+    const hit=FINAL.some(r=>r.c.id===c.id);
+    let body=hl(c.text);
+    if(c.ovWords&&S.strategy==="fixed"){
+      const w=c.text.split(/\s+/);
+      body='<span class="ov">'+hl(w.slice(0,c.ovWords).join(" "))+"</span> "+hl(w.slice(c.ovWords).join(" "));
+    }
+    return '<div class="ck'+(hit?" hit":"")+(S.gold.has(c.id)?" gold":"")+'">'+
+      '<div class="ck-head"><span class="ck-id">'+c.id+"</span><span>"+c.src+"</span>"+
+      "<span>"+c.nwords+" w</span>"+(c.ovWords?"<span>↩ "+c.ovWords+" overlap</span>":"")+
+      '<span class="mini"><button class="act ghost" data-gold="'+c.id+'" style="padding:1px 7px;font-size:11px" '+
+      'title="Mark as relevant for the current question">'+(S.gold.has(c.id)?"◆ relevant":"⬦ mark")+"</button></span></div>"+
+      '<div class="ck-body">'+body+"</div></div>";
+  }).join("");
+
+  const warn=$("chunkWarn");
+  if(S.covl>=S.csize*.6){warn.hidden=false;warn.innerHTML="<b>Overlap is "+Math.round(S.covl/S.csize*100)+"% of chunk size.</b> Nearly every fact now lives in two chunks, so retrieval returns near-duplicates and burns context budget on repetition. Watch stage 06 fill with siblings.";}
+  else if(S.csize<25){warn.hidden=false;warn.innerHTML="<b>Chunks this small lose their subject.</b> A chunk reading \"and the unit must be serviced\" has no idea what <i>the unit</i> is — and neither will the embedding.";}
+  else if(S.csize>110){warn.hidden=false;warn.innerHTML="<b>Chunks this large average out.</b> One vector now represents several topics, so it sits in the middle of all of them and is strongly similar to nothing.";}
+  else warn.hidden=true;
+
+  /* 03 */
+  $("dimV").textContent=S.dim+"-d";
+  $("plotDim").textContent=S.dim;
+  const sel=$("inspect");
+  const sig=CH.length+"|"+(CH[0]?CH[0].text.slice(0,20):"")+"|"+(CH[CH.length-1]?CH[CH.length-1].text.slice(0,20):"");
+  if(sel.dataset.sig!==sig){
+    sel.innerHTML=CH.map((c,i)=>'<option value="'+i+'">'+c.id+" · "+pv(c.text,34)+"</option>").join("");
+    sel.dataset.sig=sig;
+  }
+  sel.value=String(S.inspect);
+  const ic=CH[S.inspect];
+  if(ic){
+    $("inspectId").textContent=ic.id+" ("+S.dim+" dimensions)";
+    const mx=Math.max(...Array.from(ic.vec).map(Math.abs))||1;
+    $("vecView").innerHTML=Array.from(ic.vec).map(v=>
+      '<span style="height:'+(Math.abs(v)/mx*100)+'%;opacity:'+(v<0?.35:.9)+'"></span>').join("");
+    $("vecNums").textContent="["+Array.from(ic.vec).slice(0,8).map(v=>v.toFixed(3)).join(", ")+", … ] ‖v‖ = 1.000";
+    const nn=CH.filter(c=>c.id!==ic.id).map(c=>({c,s:dot(ic.vec,c.vec)})).sort((a,b)=>b.s-a.s).slice(0,5);
+    $("nnBody").innerHTML=nn.map(n=>"<tr><td class='mono' style='color:var(--corpus)'>"+n.c.id+
+      "</td><td class='num'>"+n.s.toFixed(3)+"</td><td style='font-size:12px;color:var(--slate)'>"+pv(n.c.text,46)+"</td></tr>").join("");
+  }
+
+  /* 04 */
+  const fsel=$("filter");
+  const want=['<option value="all">All sources</option>'].concat(docs.map(d=>'<option value="'+d.id+'">'+d.src+"</option>")).join("");
+  if(fsel.innerHTML!==want)fsel.innerHTML=want;
+  fsel.value=S.filter;
+  const pool=CH.filter(c=>S.filter==="all"||c.docId===S.filter);
+  $("filterStat").textContent=pool.length+" of "+CH.length+" vectors";
+  $("metricNote").innerHTML=S.metric==="dot"
+    ?"<b>Dot product gives identical rankings to cosine here</b> — every vector is L2-normalised at index time, which makes the two mathematically the same. The choice only matters when magnitude carries meaning, and most stores normalise precisely so it doesn't."
+    :S.metric==="euclid"
+    ?"<b>Euclidean distance on normalised vectors is a monotone transform of cosine</b>, so the ordering matches too. It's shown to make the point: on unit vectors these three metrics are the same decision wearing different clothes."
+    :"<b>Cosine is the default</b> because it measures angle, not length — a long chunk and a short one about the same topic score alike. Switch to dot product and watch the ranking not move, because these vectors are normalised.";
+  drawPlot(pool);
+
+  /* 05 */
+  $("qterms").innerHTML=QT.map(t=>'<span class="chip hot">'+esc(t)+"</span>").join("")||'<span class="chip">no terms</span>';
+  const qmx=Math.max(...Array.from(QV).map(Math.abs))||1;
+  $("qvecView").innerHTML=Array.from(QV).map(v=>
+    '<span style="height:'+(Math.abs(v)/qmx*100)+'%;opacity:'+(v<0?.35:.9)+'"></span>').join("");
+
+  /* 06 */
+  $("alphaV").textContent=Math.round(S.alpha*100)+"% dense / "+Math.round((1-S.alpha)*100)+"% sparse";
+  $("alphaWrap").style.opacity=S.mode==="hybrid"?1:.35;
+  $("alphaWrap").style.pointerEvents=S.mode==="hybrid"?"auto":"none";
+  $("topkV").textContent="k = "+S.topk;
+  $("threshV").textContent=S.thresh===0?"off":S.thresh.toFixed(2);
+  const shown=RANK.slice(0,12);
+  $("rankBody").innerHTML=shown.map((r,i)=>{
+    const inFinal=FINAL.some(f=>f.c.id===r.c.id);
+    return "<tr class='"+(inFinal?"in":(i<S.topk?"":"cut"))+"'><td class='num'>"+(i+1)+
+      "</td><td class='mono' style='color:"+(inFinal?"var(--query)":"var(--corpus)")+"'>"+r.c.id+
+      "</td><td class='num'>"+r.dense.toFixed(3)+"</td><td class='num'>"+r.sparse.toFixed(2)+
+      "</td><td class='num'><b>"+r.score.toFixed(3)+"</b></td><td style='font-size:12px;color:var(--slate)'>"+pv(r.c.text,52)+"</td></tr>";
+  }).join("")||"<tr><td colspan='6' style='color:var(--slate)'>Nothing survived the metadata filter.</td></tr>";
+
+  const top=RANK[0];
+  const exact=QT.some(t=>/\d/.test(t));
+  const syn=!S.expand&&terms(S.q).some(t=>EXPAND[t]);
+  let rn;
+  if(syn&&S.mode==="dense")rn="<b>Your query uses a word the corpus doesn't.</b> A neural embedding would place <i>guarantee</i> and <i>warranty</i> next to each other; this lexical one can't, so dense search is guessing. Two fixes, both real: turn on <b>query expansion</b> in stage 05, or switch to Hybrid so BM25 can catch the terms that do overlap. Try expansion <i>and</i> BM25 together — that combination finds the chunk stating the actual duration.";
+  else if(!RANK.length)rn="<b>The filter removed everything.</b> No vectors left to search — in production this is where you decide between an empty answer and widening the filter.";
+  else if(exact&&S.mode==="dense")rn="<b>Your query contains an exact string.</b> Hashed and averaged into 64 dimensions, <span class='mono'>"+esc(QT.find(t=>/\d/.test(t))||"")+"</span> is just one bucket among many and dense search dilutes it. Switch to BM25 or Hybrid and watch the right chunk jump.";
+  else if(S.mode==="sparse")rn="<b>BM25 only matches terms that literally appear.</b> Rare terms score high (that's the IDF), common ones barely count, and long chunks are penalised so they can't win by sheer length. It has no idea that <i>guarantee</i> and <i>warranty</i> mean the same thing.";
+  else if(S.mode==="hybrid")rn="<b>Fusion here is reciprocal rank fusion</b> — the two systems vote with their <i>ranks</i>, not their scores, which sidesteps the problem that a cosine of 0.7 and a BM25 of 8.4 aren't on the same scale. The weight slider tilts whose vote counts more.";
+  else rn="<b>Top score is "+top.score.toFixed(3)+".</b> Compare that against the rest: if the drop from first to fifth is shallow, the retriever isn't confident and everything below is close to noise. That flatness is the case for stage 07.";
+  $("retrNote").innerHTML=rn;
+
+  /* 07 */
+  $("candV").textContent=S.cand+" chunks";
+  $("costV").textContent=S.rerank?(S.cand+" pair passes · ~"+(S.cand*18)+"ms added"):"retriever only · ~0ms added";
+  $("rrBody").innerHTML=CAND.slice(0,12).map((r,i)=>{
+    const inFinal=FINAL.some(f=>f.c.id===r.c.id);
+    let mv='<span class="delta flat">—</span>';
+    if(S.rerank){
+      const d=r.fromRank-(i+1);
+      mv=d>0?'<span class="delta up">▲ '+d+"</span>":d<0?'<span class="delta down">▼ '+(-d)+"</span>":'<span class="delta flat">—</span>';
+    }
+    return "<tr class='"+(inFinal?"in":"cut")+"'><td class='num'>"+(i+1)+
+      "</td><td class='mono' style='color:"+(inFinal?"var(--query)":"var(--corpus)")+"'>"+r.c.id+
+      "</td><td class='num'>"+r.score.toFixed(3)+"</td><td class='num'><b>"+(r.cross===null?"—":r.cross.toFixed(3))+
+      "</b></td><td>"+mv+"</td><td style='font-size:12px;color:var(--slate)'>"+pv(r.c.text,46)+"</td></tr>";
+  }).join("")||"<tr><td colspan='6' style='color:var(--slate)'>No candidates.</td></tr>";
+
+  const moved=S.rerank?CAND.slice(0,S.topk).filter((r,i)=>r.fromRank!==i+1).length:0;
+  $("rrNote").innerHTML=S.rerank
+    ?"<b>"+moved+" of the top "+S.topk+" changed position.</b> The retriever's job is recall — get the right chunk into the candidate set at all. The reranker's job is precision — get it to the top. Widen <b>Candidates</b> and recall improves while latency and cost rise linearly."
+    :"<b>Reranking is off.</b> Whatever the retriever ranked first goes straight to the model. Turn it on and compare — the biggest gains show up on paraphrased questions where several chunks are topically close but only one actually answers.";
+
+  /* 08 */
+  $("budgetV").textContent=S.budget+" tokens";
+  const parts=[];
+  const sys=[];
+  sys.push("You answer questions about the Aurora M2 espresso machine.");
+  if(S.pGround)sys.push("Use ONLY the context below. Do not use prior knowledge.");
+  if(S.pRefuse)sys.push('If the context does not contain the answer, reply exactly: "I don\'t have that in my sources."');
+  if(S.pCite)sys.push("Cite the chunk id for every claim, like [c3].");
+  let used=0;const ctxBlocks=[];let dropped=0;
+  FINAL.forEach(r=>{
+    const t=Math.round(r.c.nwords*1.32);
+    if(used+t>S.budget){dropped++;return;}
+    used+=t;ctxBlocks.push("["+r.c.id+" · "+r.c.src+"]\n"+r.c.text);
+  });
+  const sysTok=Math.round(sys.join(" ").split(/\s+/).length*1.32);
+  const qTok=Math.round(S.q.split(/\s+/).length*1.32);
+  $("prompt").innerHTML=
+    '<span class="cmt">── system ──</span>\n<span class="sys">'+esc(sys.join("\n"))+"</span>\n\n"+
+    '<span class="cmt">── context ('+ctxBlocks.length+" chunks, "+used+' tokens) ──</span>\n<span class="ctx">'+
+    (ctxBlocks.length?esc(ctxBlocks.join("\n\n")):"(nothing retrieved)")+"</span>\n\n"+
+    '<span class="cmt">── user ──</span>\n<span class="usr">'+esc(S.q)+"</span>";
+  $("tokStat").textContent=(sysTok+used+qTok)+" tokens · "+ctxBlocks.length+" chunks";
+  const bn=$("budgetNote");
+  if(dropped){bn.hidden=false;bn.innerHTML="<b>"+dropped+" retrieved chunk"+(dropped>1?"s":"")+" dropped to fit the budget.</b> Retrieval said they were relevant and the budget threw them away — a silent failure mode. Raise the budget, lower k, or shrink your chunks.";}
+  else bn.hidden=true;
+
+  /* 09 */
+  renderAnswer(ctxBlocks.length);
+  renderEval(pool);
+}
+
+/* ---- answer ---- */
+function renderAnswer(nCtx){
+  const qset=new Set(QT);
+  let best=[];
+  FINAL.forEach(r=>{
+    (r.c.text.match(/[^.!?]+[.!?]+/g)||[r.c.text]).forEach(s=>{
+      const st=terms(s);
+      const hits=st.filter(t=>qset.has(t)).length;
+      if(hits)best.push({s:s.trim(),id:r.c.id,score:hits/Math.sqrt(st.length||1)});
+    });
+  });
+  best.sort((a,b)=>b.score-a.score);
+  best=best.slice(0,3);
+  const conf=best.length?best[0].score:0;
+  const out=$("answer"),note=$("ansNote");
+
+  if(!nCtx||conf<.28){
+    if(S.pGround&&S.pRefuse){
+      out.textContent="I don't have that in my sources.";
+      note.className="callout good";
+      note.innerHTML="<b>A correct refusal.</b> Retrieval found nothing that answers this, and the prompt gave the model permission to say so. This is the outcome you want when the corpus genuinely lacks the answer — it's a retrieval miss made visible instead of a hallucination.";
+    }else if(S.pGround){
+      out.textContent=(best[0]?best[0].s:"The context does not appear to address this question, but based on the retrieved material the answer is likely related to "+(FINAL[0]?pv(FINAL[0].c.text,60):"the machine")+".");
+      note.className="callout bad";
+      note.innerHTML="<b>Grounded but not permitted to decline.</b> With nothing relevant retrieved and no exit, the model stretches whatever it was handed into an answer. Turn <b>Permit \"I don't know\"</b> back on.";
+    }else{
+      out.textContent="Espresso machines typically leak because of a worn gasket, a loose fitting, or a cracked reservoir. Check the seals and tighten any visible connections. [no source]";
+      note.className="callout bad";
+      note.innerHTML="<b>This is a hallucination.</b> Ungrounded, the model answers from parametric memory and the reply reads exactly as confidently as a correct one. Nothing in the output marks it as unsourced — which is why grounding instructions aren't optional.";
+    }
+    return;
+  }
+  out.textContent=best.map(b=>b.s+(S.pCite?" ["+b.id+"]":"")).join(" ");
+  note.className="callout good";
+  note.innerHTML="<b>Answered from "+new Set(best.map(b=>b.id)).size+" chunk(s).</b>"+
+    (S.pCite?" Citations let a reader verify each claim against the source — and let you measure faithfulness automatically, by checking whether every sentence is supported by the chunk it names."
+            :" <b>Citations are off</b>, so nothing connects these sentences back to a source. Faithfulness now has to be judged by a human or a second model.");
+}
+
+/* ---- evaluation ---- */
+function scoreSet(list,goldSet){
+  const k=list.length;
+  if(!goldSet.size)return null;
+  const hits=list.filter(r=>goldSet.has(r.c.id)).length;
+  const first=list.findIndex(r=>goldSet.has(r.c.id));
+  return {recall:hits/goldSet.size,precision:k?hits/k:0,mrr:first<0?0:1/(first+1)};
+}
+function renderEval(pool){
+  $("goldN").textContent=S.gold.size;
+  const m=scoreSet(FINAL,S.gold);
+  const cells=m?[
+    ["Recall@"+S.topk,(m.recall*100).toFixed(0)+"%","relevant chunks found"],
+    ["Precision@"+S.topk,(m.precision*100).toFixed(0)+"%","of context is useful"],
+    ["MRR",m.mrr.toFixed(2),"rank of first hit"],
+    ["Context waste",Math.round((1-m.precision)*100)+"%","tokens spent on noise"]
+  ]:[["Recall","—","mark chunks first"],["Precision","—",""],["MRR","—",""],["Waste","—",""]];
+  $("metrics").innerHTML=cells.map(([k,v,s])=>'<div class="metric"><div class="k">'+k+'</div><div class="v">'+v+'</div><div class="s">'+s+"</div></div>").join("");
+
+  // three configurations, same query
+  const conf=[["Dense only","dense",false],["Hybrid","hybrid",false],["Hybrid + rerank","hybrid",true]];
+  const save={mode:S.mode,rerank:S.rerank};
+  const rows=conf.map(([name,mode,rr])=>{
+    S.mode=mode;S.rerank=rr;
+    const r=computeFinal(pool);
+    const s=scoreSet(r,S.gold);
+    return "<tr><td>"+name+"</td>"+(s?
+      "<td class='num'>"+(s.recall*100).toFixed(0)+"%</td><td class='num'>"+(s.precision*100).toFixed(0)+"%</td><td class='num'>"+s.mrr.toFixed(2)+"</td>"
+      :"<td class='num'>—</td><td class='num'>—</td><td class='num'>—</td>")+"</tr>";
+  }).join("");
+  S.mode=save.mode;S.rerank=save.rerank;
+  $("cmpBody").innerHTML=rows;
+  $("evalNote").innerHTML=S.gold.size
+    ?"<b>Retrieval and generation fail separately, so measure them separately.</b> If recall@k is low the model never had a chance and no prompt engineering will save it. If recall is high but the answer is still wrong, the problem is in stages 08 and 09."
+    :"<b>Nothing is marked relevant yet.</b> Scroll to stage 02, read the chunks, and click <span class='mono'>⬦ mark</span> on the ones that genuinely answer the current question. That hand-labelled set is exactly what a real eval suite is — a few dozen questions with known-good chunks, run on every change.";
+}
+function computeFinal(pool){
+  const dense=new Map(),sparse=new Map();
+  pool.forEach(c=>{dense.set(c.id,sim(QV,c.vec));sparse.set(c.id,bm25(QT,c));});
+  const maxS=Math.max(1e-9,...pool.map(c=>sparse.get(c.id)));
+  const bd=[...pool].sort((a,b)=>dense.get(b.id)-dense.get(a.id));
+  const bs=[...pool].sort((a,b)=>sparse.get(b.id)-sparse.get(a.id));
+  const rd=new Map(bd.map((c,i)=>[c.id,i+1])),rs=new Map(bs.map((c,i)=>[c.id,i+1]));
+  let r=pool.map(c=>{
+    const dv=dense.get(c.id),sn=sparse.get(c.id)/maxS;
+    let sc=S.mode==="dense"?dv:S.mode==="sparse"?sn
+      :S.alpha*(60/(60+rd.get(c.id)))+(1-S.alpha)*(60/(60+rs.get(c.id)));
+    return {c,score:sc};
+  }).sort((a,b)=>b.score-a.score);
+  if(S.rerank){
+    r=r.slice(0,Math.max(S.topk,S.cand)).map(x=>({...x,cross:crossScore(QT,x.c)}))
+       .sort((a,b)=>b.cross-a.cross);
+  }
+  return r.slice(0,S.topk);
+}
+
+/* ---- plot ---- */
+function drawPlot(pool){
+  const svg=$("plot"),W=720,H=380,P=34;
+  if(CH.length<2){svg.innerHTML="";return;}
+  const basis=pca2(CH.map(c=>c.vec));
+  if(!basis){svg.innerHTML="";return;}
+  const proj=v=>{
+    const d=S.dim;let x=0,y=0;
+    for(let i=0;i<d;i++){const c=v[i]-basis.mean[i];x+=c*basis.p1[i];y+=c*basis.p2[i];}
+    return [x,y];
+  };
+  const pts=CH.map(c=>({c,p:proj(c.vec)}));
+  const qp=proj(QV);
+  const xs=pts.map(p=>p.p[0]).concat([qp[0]]),ys=pts.map(p=>p.p[1]).concat([qp[1]]);
+  const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+  const sx=v=>P+(v-x0)/((x1-x0)||1)*(W-2*P);
+  const sy=v=>H-P-(v-y0)/((y1-y0)||1)*(H-2*P);
+  const inPool=new Set(pool.map(c=>c.id)),inFinal=new Set(FINAL.map(r=>r.c.id));
+  let s='<defs><pattern id="g" width="36" height="36" patternUnits="userSpaceOnUse">'+
+    '<path d="M36 0 L0 0 0 36" fill="none" stroke="#E3E9F1" stroke-width="1"/></pattern></defs>'+
+    '<rect width="'+W+'" height="'+H+'" fill="url(#g)"/>';
+  const qx=sx(qp[0]),qy=sy(qp[1]);
+  FINAL.forEach(r=>{
+    const p=pts.find(z=>z.c.id===r.c.id);if(!p)return;
+    s+='<line x1="'+qx+'" y1="'+qy+'" x2="'+sx(p.p[0])+'" y2="'+sy(p.p[1])+
+      '" stroke="var(--query)" stroke-width="1.2" stroke-dasharray="3 3" opacity=".7"/>';
+  });
+  pts.forEach(p=>{
+    const filtered=!inPool.has(p.c.id),hit=inFinal.has(p.c.id);
+    const X=sx(p.p[0]),Y=sy(p.p[1]);
+    if(hit)s+='<circle cx="'+X+'" cy="'+Y+'" r="11" fill="var(--query)" opacity=".13"/>';
+    s+='<circle cx="'+X+'" cy="'+Y+'" r="'+(hit?5.5:4)+'" fill="'+(filtered?"var(--dim)":hit?"var(--query)":"var(--corpus)")+
+      '" opacity="'+(filtered?.4:.9)+'"><title>'+esc(p.c.id+" · "+p.c.src+"\n"+p.c.text.slice(0,120))+"</title></circle>";
+    if(hit)s+='<text x="'+(X+9)+'" y="'+(Y+4)+'" font-family="IBM Plex Mono, monospace" font-size="10" fill="var(--query)">'+p.c.id+"</text>";
+  });
+  s+='<g><circle cx="'+qx+'" cy="'+qy+'" r="16" fill="none" stroke="var(--query)" stroke-width="1" opacity=".45"/>'+
+     '<path d="M'+(qx-6)+' '+qy+' L'+(qx+6)+' '+qy+' M'+qx+' '+(qy-6)+' L'+qx+' '+(qy+6)+'" stroke="var(--query)" stroke-width="2"/>'+
+     '<text x="'+(qx+21)+'" y="'+(qy+4)+'" font-family="IBM Plex Mono, monospace" font-size="10.5" font-weight="600" fill="var(--query)">query</text></g>';
+  svg.innerHTML=s;
+}
+
+/* ============ RAIL ============ */
+const STAGES=[["Corpus","s1",()=>docs.length+" documents"],["Chunking","s2",()=>CH.length+" chunks"],
+  ["Embedding","s3",()=>S.dim+"-d vectors"],["Vector store","s4",()=>S.metric],
+  ["Query","s5",()=>QT.length+" terms"],["Retrieval","s6",()=>S.mode+" · k="+S.topk],
+  ["Reranking","s7",()=>S.rerank?"on · n="+S.cand:"off"],["Prompt","s8",()=>S.budget+" tok budget"],
+  ["Generation","s9",()=>S.gold.size?"eval live":"answer"]];
+function buildRail(){
+  $("rail").innerHTML=STAGES.map(([n,id],i)=>
+    '<li><a href="#'+id+'" data-s="'+id+'"><span class="n">'+String(i+1).padStart(2,"0")+"</span>"+n+
+    '<span class="v" id="rv-'+id+'"></span></a></li>').join("");
+}
+function updateRail(){STAGES.forEach(([n,id,f])=>{const e=$("rv-"+id);if(e)e.textContent=f();});}
+
+/* ============ WIRING ============ */
+function seg(id,key,rechunk){
+  $(id).addEventListener("click",e=>{
+    const b=e.target.closest("button");if(!b)return;
+    [...e.currentTarget.querySelectorAll("button")].forEach(x=>x.setAttribute("aria-pressed",String(x===b)));
+    S[key]=b.dataset.v;if(rechunk)S.gold.clear();go();
+  });
+}
+function rng(id,key,int,rechunk){
+  $(id).addEventListener("input",e=>{
+    S[key]=int?parseInt(e.target.value,10):parseFloat(e.target.value);
+    if(rechunk)S.gold.clear();go();
+  });
+}
+function chk(id,key){$(id).addEventListener("change",e=>{S[key]=e.target.checked;go();});}
+
+function go(){run();updateRail();}
+
+buildRail();
+// docs
+const ds=$("docsel");
+ds.innerHTML=docs.map((d,i)=>'<option value="'+i+'">'+d.src+" — "+d.title+"</option>").join("");
+$("doctext").value=docs[0].text;
+ds.addEventListener("change",()=>{$("doctext").value=docs[ds.value].text;});
+$("doctext").addEventListener("input",()=>{docs[ds.value].text=$("doctext").value;S.gold.clear();go();});
+$("resetdocs").addEventListener("click",()=>{docs=ORIGINAL.map(d=>({...d}));$("doctext").value=docs[ds.value].text;S.gold.clear();go();});
+
+seg("strat","strategy",true);seg("metric","metric");seg("mode","mode");
+rng("csize","csize",true,true);rng("covl","covl",true,true);rng("dim","dim",true);
+rng("alpha","alpha");rng("topk","topk",true);rng("thresh","thresh");
+rng("cand","cand",true);rng("budget","budget",true);
+chk("useidf","useidf");chk("expand","expand");chk("rerank","rerank");
+chk("pGround","pGround");chk("pRefuse","pRefuse");chk("pCite","pCite");
+$("inspect").addEventListener("change",e=>{S.inspect=parseInt(e.target.value,10);go();});
+$("filter").addEventListener("change",e=>{S.filter=e.target.value;go();});
+$("q").addEventListener("input",e=>{S.q=e.target.value;go();});
+$("presets").addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  S.q=b.dataset.q;$("q").value=S.q;go();
+});
+$("chunkList").addEventListener("click",e=>{
+  const b=e.target.closest("[data-gold]");if(!b)return;
+  const id=b.dataset.gold;
+  S.gold.has(id)?S.gold.delete(id):S.gold.add(id);
+  go();
+  $("s9").classList.remove("flash");void $("s9").offsetWidth;$("s9").classList.add("flash");
+});
+
+// scroll spy
+const obs=new IntersectionObserver(es=>{
+  es.forEach(en=>{
+    if(en.isIntersecting){
+      document.querySelectorAll("#rail a").forEach(a=>a.classList.toggle("on",a.dataset.s===en.target.id));
+    }
+  });
+},{rootMargin:"-15% 0px -70% 0px"});
+document.querySelectorAll(".stage").forEach(s=>obs.observe(s));
+
+go();
+})();
+</script>
+</body>
+</html>
